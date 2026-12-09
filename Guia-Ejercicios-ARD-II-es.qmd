@@ -1,0 +1,2020 @@
+---
+title: "Razonamiento Cuantitativo con Datos: ejercicios de R y tidyverse"
+author: "Rodolfo Carvajal"
+format:
+  html:
+    toc: true
+    toc-depth: 2
+    theme: cosmo
+    code-copy: true
+    embed-resources: true
+lang: es
+execute:
+  eval: false
+  echo: true
+---
+
+## Cómo trabajar con esta guía
+
+Cada ejercicio describe un contexto de negocio o de investigación, define las variables y luego plantea cinco preguntas. En cada parte, **escribe tú el código en R** y responde con tus palabras. Abre *Mostrar respuesta y código* solo después de haber intentado. Tu respuesta siempre debe referirse al contexto de la base de datos, no solo a los números.
+
+::: {.callout-note title="Sobre el pipe"}
+El código de esta guía usa el pipe nativo de R, `|>`, disponible desde R 4.1. El pipe `%>%` de magrittr (incluido en tidyverse) también funciona en todos los ejercicios: basta reemplazar `|>` por `%>%` y el resultado es el mismo.
+:::
+
+**Funciones que puedes usar:** `library()`, `read_csv()`, `dim()`, `distinct()`, `count()`, `filter()`, `between()`, `%in%`, `select()`, `rename()`, `mutate()`, `arrange() / desc()`, `summarise()`, `group_by()`, `n()`, `sum()`, `mean()`, `median()`, `sd()`, `min() / max()`, `quantile()`, `ggplot() / aes()`, `geom_bar()`, `geom_boxplot()`, `geom_histogram()`, `geom_col(position = "stack" / "dodge" / "fill")`, `geom_point()`, `geom_line()`, `== != >= > < & + - * /`
+
+## Bases de datos
+
+## 1. ACME S.A.: órdenes de venta {#acme}
+
+**Base de datos:** `acme/acme.csv` — [⬇ Descargar el CSV](https://raw.githubusercontent.com/rocarvaj/rcd1-uai/main/data/acme/acme.csv) (haz clic derecho sobre el enlace y elige *Guardar enlace como…*; un clic normal abre el archivo en el navegador en lugar de guardarlo)
+
+::: {.callout-note title="Contexto"}
+ACME S.A. es una empresa que vende productos de consumo a clientes en siete regiones del mundo. Cada fila es una orden de venta realizada por su canal online o por su canal offline. La empresa quiere entender dónde compran sus clientes, qué productos generan más valor y de dónde provienen sus márgenes.
+:::
+
+### Variables
+
+| Variable | Definición |
+|---|---|
+| `Region` | Región mundial del cliente (7 valores). |
+| `Country` | País del cliente. |
+| `ItemType` | Categoría del producto (12 valores, por ejemplo Clothes, Meat, Household). |
+| `SalesChannel` | Canal de la orden: Online u Offline. |
+| `OrderID` | Identificador de la orden. |
+| `UnitsSold` | Número de unidades en la orden. |
+| `UnitPrice` | Precio de venta por unidad (la fuente no indica la moneda). |
+| `UnitCost` | Costo para ACME de una unidad (misma moneda que UnitPrice). |
+
+### Cargar los datos
+
+```r
+library(tidyverse)
+# Puedes descargar el CSV (enlace de arriba) y leerlo desde tu computador,
+# o leerlo directamente desde la URL con el comando de abajo.
+acme <- read_csv("https://raw.githubusercontent.com/rocarvaj/rcd1-uai/main/data/acme/acme.csv")
+```
+
+### a) Precio por producto
+
+¿Los precios difieren entre categorías de producto? Calcula la mediana de UnitPrice para cada ItemType y crea un gráfico. ¿Qué categorías de producto tienen la mediana de precio más alta?
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+acme |>
+  group_by(ItemType) |>
+  summarise(median_price = median(UnitPrice)) |>
+  arrange(desc(median_price)) |>
+  ggplot(aes(x = ItemType, y = median_price)) +
+  geom_col()
+```
+
+Household (668) y Office Supplies (651) tienen las medianas de precio más altas. Fruits (9) y Beverages (47) tienen las más bajas. La mediana del precio cambia mucho entre categorías.
+
+:::
+
+### b) Canal por región
+
+¿Los clientes de distintas regiones usan los canales online y offline de la misma manera? Construye una tabla con el número de órdenes para cada Region y SalesChannel. ¿Qué región realiza más órdenes *online*?
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+acme |>
+  count(Region, SalesChannel)
+```
+
+Europa realiza más órdenes online (663), seguida por África Subsahariana (651). Europa también tiene más órdenes en total, así que el conteo refleja sobre todo el tamaño de la región. La tabla por sí sola no muestra qué región depende más del canal online.
+
+:::
+
+### c) Beneficio y margen
+
+Crea dos variables, `profit` y `margin`, que contengan el beneficio y el margen de cada venta. Para cada ItemType, calcula el beneficio promedio por orden y el margen promedio. ¿Qué categoría genera más beneficio por orden? ¿Cuál tiene el margen más alto? ¿Por qué podrían diferir?
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+acme |>
+  mutate(profit = UnitsSold * (UnitPrice - UnitCost),
+         margin = (UnitPrice - UnitCost) / UnitPrice) |>
+  group_by(ItemType) |>
+  summarise(avg_profit = mean(profit),
+            avg_margin = mean(margin)) |>
+  arrange(desc(avg_profit))
+```
+
+Cosmetics genera el mayor beneficio por orden (cerca de 878,991) con un margen de 39.8%. Clothes tiene el margen más alto (67.9%), pero ocupa el sexto lugar en beneficio por orden (cerca de 380,246). El margen es un porcentaje del precio y no considera cuántas unidades se venden; el beneficio por orden combina margen y volumen. Fruits tiene el menor beneficio por orden (cerca de 15,712).
+
+:::
+
+### d) Costo versus precio
+
+¿Existe una relación entre lo que le cuesta a ACME una unidad y el precio al que se vende? Crea un gráfico y describe la relación.
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+acme |>
+  ggplot(aes(x = UnitPrice, y = UnitCost)) +
+  geom_point()
+```
+
+Los puntos están casi sobre una línea recta que sube hacia la derecha. Las unidades de precio más alto cuestan más producirlas, y la relación es muy fuerte.
+
+:::
+
+### e) Participación online por región
+
+Las regiones tienen números de órdenes muy distintos, así que la comparación debe ser justa. ¿Qué región depende más del canal online? Calcula el porcentaje de órdenes online de cada región y ordena las regiones.
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+acme |>
+  count(Region, SalesChannel) |>
+  group_by(Region) |>
+  mutate(pct = n / sum(n) * 100) |>
+  filter(SalesChannel == "Online") |>
+  arrange(desc(pct))
+```
+
+Alternativa, usando `mean()` de una expresión lógica:
+
+```r
+acme |>
+  group_by(Region) |>
+  summarise(online_pct = mean(SalesChannel == "Online") * 100) |>
+  arrange(desc(online_pct))
+```
+
+La medida justa es la proporción de órdenes online. Un conteo depende de cuántas órdenes tiene una región en total. Asia tiene la mayor participación online (52.9%), seguida por África Subsahariana (50.7%) y Europa (49.8%). América del Norte tiene la menor (44.3%), pero solo tiene 106 órdenes, así que ese valor es incierto.
+
+:::
+
+## 2. Venta de autos usados {#cars}
+
+**Base de datos:** `car-sales/car-sales-clean.csv` — [⬇ Descargar el CSV](https://raw.githubusercontent.com/rocarvaj/rcd1-uai/main/data/car-sales/car-sales-clean.csv) (haz clic derecho sobre el enlace y elige *Guardar enlace como…*; un clic normal abre el archivo en el navegador en lugar de guardarlo)
+
+::: {.callout-note title="Contexto"}
+Esta base contiene autos usados vendidos en Estados Unidos. Es una versión limpia de una tabla más grande. Cada fila es una venta de auto. Un comerciante o analista puede usarla para entender qué autos mantienen su valor, cómo depende el precio de las características del auto y cuánto se han usado.
+:::
+
+### Variables
+
+| Variable | Definición |
+|---|---|
+| `id` | Identificador de la venta. |
+| `pricesold` | Precio de venta del auto (USD). |
+| `yearsold` | Año en que se vendió el auto. |
+| `zipcode` | Código postal de la venta. Los ceros a la izquierda se perdieron al limpiar el archivo, así que no lo uses. |
+| `mileage` | Lectura del odómetro al momento de la venta (millas). |
+| `make` | Fabricante (por ejemplo Ford, Jeep, Land Rover). 151 valores. |
+| `model` | Nombre del modelo. |
+| `year` | Año modelo del auto (año en que fue fabricado o lanzado). |
+| `engine` | Descripción en texto libre del motor. |
+| `body_type` | Tipo de carrocería: Convertible, Coupe, Pickup, SUV, Sedan o Van. |
+| `num_cylinders` | Número de cilindros del motor. |
+| `drive_type` | Tracción tal como aparece en la fuente (texto libre, muchas grafías; no lo uses para contar). |
+
+### Cargar los datos
+
+```r
+library(tidyverse)
+# Puedes descargar el CSV (enlace de arriba) y leerlo desde tu computador,
+# o leerlo directamente desde la URL con el comando de abajo.
+cars <- read_csv("https://raw.githubusercontent.com/rocarvaj/rcd1-uai/main/data/car-sales/car-sales-clean.csv")
+```
+
+### a) Millas y precio
+
+¿El kilometraje de un auto se relaciona con su precio de venta? Crea un gráfico de pricesold contra mileage para ventas de hasta 50,000 USD. Describe la dirección y la fuerza de la relación.
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+cars |>
+  filter(between(pricesold, 0, 50000)) |>
+  ggplot(aes(x = mileage, y = pricesold)) +
+  geom_point()
+```
+
+La relación es negativa: los autos con más millas se venden por menos. El patrón es claro, pero los puntos se dispersan mucho, así que el kilometraje por sí solo no determina el precio.
+
+:::
+
+### b) Kilometraje anual
+
+Crea una variable con la edad de cada auto al momento de la venta, y una variable con las millas recorridas por año de edad. Conserva solo los autos que tengan al menos 1 año. ¿Cuál es la mediana del kilometraje anual para cada tipo de carrocería? ¿Qué tipo se conduce más por año?
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+cars |>
+  mutate(age = yearsold - year) |>
+  filter(age >= 1) |>
+  mutate(annual_miles = mileage / age) |>
+  group_by(body_type) |>
+  summarise(mean_age = mean(age),
+            median_annual_miles = median(annual_miles)) |>
+  arrange(desc(median_annual_miles))
+```
+
+Los SUV se conducen más por año (mediana cercana a 9,509 millas), seguidos por Van (8,399) y Sedan (8,180). Los Coupe se conducen menos (cerca de 2,223 millas por año), mientras que los Convertible promedian cerca de 2,996. Los SUV también tienen la edad promedio más baja (13.5 años) entre los tipos de carrocería, mientras que los Coupe tienen la más alta (31.8 años).
+
+:::
+
+### c) Participación de SUV por marca
+
+¿Qué marcas se asocian más con los SUV? Compara solo marcas con al menos 100 autos. Asegúrate de que la comparación sea justa, de modo que una marca grande no gane solo porque vende más autos.
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+cars |>
+  count(make, body_type) |>
+  group_by(make) |>
+  mutate(total = sum(n),
+         suv_pct = n / sum(n) * 100) |>
+  filter(body_type == "SUV", total >= 100) |>
+  arrange(desc(suv_pct))
+```
+
+Alternativa, usando `mean()` de una expresión lógica:
+
+```r
+cars |>
+  group_by(make) |>
+  summarise(n = n(),
+            suv_pct = mean(body_type == "SUV") * 100) |>
+  filter(n >= 100) |>
+  arrange(desc(suv_pct))
+```
+
+Land Rover tiene la mayor participación (95.9% de sus 542 autos). Jeep le sigue con 84.7% de 2,071 autos. Jeep tiene muchos más SUV en total, pero su participación es menor que la de Land Rover. Hummer sigue con 69.2%.
+
+:::
+
+### d) Carrocería y cilindros
+
+¿El número de cilindros del motor se relaciona con el tipo de carrocería? Construye una tabla con el número de autos para cada body_type y num_cylinders, manteniendo solo 4, 6 y 8 cilindros. ¿Cuál es el número de cilindros más común en las Pickup? ¿Y en los SUV?
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+cars |>
+  filter(num_cylinders %in% c(4, 6, 8)) |>
+  count(body_type, num_cylinders)
+```
+
+Las Pickup tienen más a menudo 8 cilindros (5,737 autos), mientras que los SUV tienen más a menudo 6 (4,791). Los Sedan son mayoritariamente de 4 cilindros (4,991). El tipo de carrocería y el tamaño del motor están claramente relacionados.
+
+:::
+
+### e) Precio por tipo de carrocería
+
+¿Qué tipo de carrocería tiene la mediana de precio de venta más alta? Crea un gráfico de la mediana de pricesold para cada body_type. ¿Cuál es la diferencia entre la más alta y la más baja?
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+cars |>
+  group_by(body_type) |>
+  summarise(median_price = median(pricesold)) |>
+  arrange(desc(median_price)) |>
+  ggplot(aes(x = body_type, y = median_price)) +
+  geom_col()
+```
+
+Los Coupe tienen la mediana de precio más alta (10,100 USD). Los Sedan tienen la más baja (4,350 USD). La diferencia es de unos 5,750 USD.
+
+:::
+
+## 3. Clientes de una tienda {#customers}
+
+**Base de datos:** `customers/Customers.csv` — [⬇ Descargar el CSV](https://raw.githubusercontent.com/rocarvaj/rcd1-uai/main/data/customers/Customers.csv) (haz clic derecho sobre el enlace y elige *Guardar enlace como…*; un clic normal abre el archivo en el navegador en lugar de guardarlo)
+
+::: {.callout-note title="Contexto"}
+Una tienda entrega tarjetas de membresía a sus clientes, que registran información demográfica y su comportamiento de compra. La tienda asigna a cada cliente un puntaje de gasto de 1 a 100, según qué tan seguido y cuánto compra. El equipo de marketing quiere saber qué tipos de clientes gastan más y si el ingreso explica el gasto.
+:::
+
+### Variables
+
+| Variable | Definición |
+|---|---|
+| `customer_id` | Identificador del cliente. |
+| `gender` | Género del cliente (Female o Male). |
+| `age` | Edad en años. |
+| `annual_income` | Ingreso anual (la fuente no indica la moneda). |
+| `spending_score_1_100` | Puntaje de 1 a 100 que asigna la tienda según el comportamiento y el gasto del cliente. Un valor más alto significa que el cliente gasta más. |
+| `profession` | Ocupación del cliente (9 valores; 35 clientes tienen un valor faltante, NA). |
+| `work_experience` | Años de experiencia laboral. |
+| `family_size` | Número de personas en el hogar del cliente, incluido el cliente. |
+
+### Cargar los datos
+
+```r
+library(tidyverse)
+# Puedes descargar el CSV (enlace de arriba) y leerlo desde tu computador,
+# o leerlo directamente desde la URL con el comando de abajo.
+customers <- read_csv("https://raw.githubusercontent.com/rocarvaj/rcd1-uai/main/data/customers/Customers.csv")
+```
+
+### a) Ingreso por miembro de la familia
+
+Crea una variable con el ingreso anual de cada cliente por miembro de su hogar. ¿Cuál es el ingreso promedio por miembro de la familia para cada profesión, y cómo se compara con el promedio general?
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+customers |>
+  mutate(income_per_member = annual_income / family_size) |>
+  group_by(profession) |>
+  summarise(avg_income_pm = mean(income_per_member)) |>
+  arrange(desc(avg_income_pm))
+```
+
+Lawyer tiene el mayor ingreso promedio por miembro de la familia (cerca de 46,535), seguido por Engineer (45,499) y Doctor (43,754). El promedio general es cercano a 42,534. Dividir por el tamaño de la familia cambia el orden respecto del ingreso bruto.
+
+:::
+
+### b) Gasto por género
+
+¿Mujeres y hombres difieren en su puntaje de gasto? Crea un gráfico de spending_score_1_100 para cada género y compara las medianas.
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+customers |>
+  ggplot(aes(x = gender, y = spending_score_1_100)) +
+  geom_boxplot()
+```
+
+Las medianas son casi idénticas: 50 para mujeres y 51 para hombres. Las cajas se superponen casi por completo.
+
+:::
+
+### c) Género y profesión
+
+¿Qué profesiones son más comunes entre las mujeres y cuáles entre los hombres? Construye una tabla de gender por profession e identifica la profesión más común para cada género.
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+customers |>
+  count(profession, gender)
+```
+
+Artist es la profesión más común tanto para mujeres (380) como para hombres (232). Healthcare es segunda en ambos casos (196 mujeres, 143 hombres).
+
+:::
+
+### d) Proporción de gasto alto por profesión
+
+¿Qué profesión tiene la mayor proporción de clientes con gasto alto (spending_score_1_100 de al menos 60)? Asegúrate de que la comparación sea justa entre profesiones de distinto tamaño.
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+customers |>
+  mutate(high = spending_score_1_100 >= 60) |>
+  count(profession, high) |>
+  group_by(profession) |>
+  mutate(high_pct = n / sum(n) * 100) |>
+  filter(high) |>
+  arrange(desc(high_pct))
+```
+
+Alternativa, usando `mean()` de una expresión lógica:
+
+```r
+customers |>
+  group_by(profession) |>
+  summarise(high_pct = mean(spending_score_1_100 >= 60) * 100) |>
+  arrange(desc(high_pct))
+```
+
+Doctor tiene la mayor proporción (42.2%), seguido por Entertainment (41.9%) y Artist (41.3%). Homemaker tiene la menor (25.0%). Los conteos por sí solos habrían señalado a Artist, el grupo más grande, que no es la misma respuesta.
+
+:::
+
+### e) Ingreso y gasto
+
+¿El ingreso anual de un cliente se relaciona con el puntaje de gasto de la tienda? Crea un gráfico de spending_score_1_100 contra annual_income y describe la relación.
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+customers |>
+  ggplot(aes(x = annual_income, y = spending_score_1_100)) +
+  geom_point()
+```
+
+No hay un patrón visible. Los clientes con ingresos bajos y altos tienen puntajes distribuidos en todo el rango, así que el puntaje de la tienda no depende del ingreso.
+
+:::
+
+## 4. Matrícula de educación parvularia (2022) {#preschool}
+
+**Base de datos:** `edparv/parvulos-smpl.csv` — [⬇ Descargar el CSV](https://raw.githubusercontent.com/rocarvaj/rcd1-uai/main/data/edparv/parvulos-smpl.csv) (haz clic derecho sobre el enlace y elige *Guardar enlace como…*; un clic normal abre el archivo en el navegador en lugar de guardarlo)
+
+::: {.callout-note title="Contexto"}
+Este archivo es una muestra de estudiantes de educación parvularia matriculados en 2022 en escuelas de dos regiones chilenas, Valparaíso y Metropolitana de Santiago. Cada fila es un estudiante. Las autoridades educacionales usan este tipo de datos para planificar cuántos cupos se necesitan en cada comuna y si las escuelas rurales llegan a suficientes niños.
+:::
+
+### Variables
+
+| Variable | Definición |
+|---|---|
+| `AGNO` | Año escolar. Todas las filas son de 2022. |
+| `MRUN` | Identificador del estudiante. |
+| `GEN_ALU` | Sexo del estudiante, codificado como 1 o 2 (revisa el diccionario oficial de datos para las etiquetas). |
+| `FEC_NAC_ALU` | Fecha de nacimiento del estudiante. |
+| `EDAD` | Edad del estudiante en años. |
+| `PESO` | Variable de ponderación en la fuente; no está documentada aquí y no se usa en estos ejercicios. |
+| `NOM_REG_ESTAB` | Región de la escuela (2 valores). |
+| `NOM_COM_ESTAB` | Comuna de la escuela (90 valores). |
+| `RURAL_ESTAB` | 1 si la escuela está en una zona rural, 0 si es urbana. |
+
+### Cargar los datos
+
+```r
+library(tidyverse)
+# Puedes descargar el CSV (enlace de arriba) y leerlo desde tu computador,
+# o leerlo directamente desde la URL con el comando de abajo.
+preschool <- read_csv("https://raw.githubusercontent.com/rocarvaj/rcd1-uai/main/data/edparv/parvulos-smpl.csv")
+```
+
+### a) Proporción de niños de 5 años por región
+
+¿Qué región tiene una mayor proporción de estudiantes de 5 años? Decide si los conteos o los porcentajes hacen comparables a las regiones, asegúrate de que la comparación sea justa y calcula el resultado.
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+preschool |>
+  mutate(age5 = EDAD == 5) |>
+  count(NOM_REG_ESTAB, age5) |>
+  group_by(NOM_REG_ESTAB) |>
+  mutate(age5_pct = n / sum(n) * 100) |>
+  filter(age5) |>
+  arrange(desc(age5_pct))
+```
+
+Alternativa, usando `mean()` de una expresión lógica:
+
+```r
+preschool |>
+  group_by(NOM_REG_ESTAB) |>
+  summarise(age5_pct = mean(EDAD == 5) * 100)
+```
+
+Usa la proporción, no el conteo. Metropolitana tiene más niños de 5 años en total, pero como proporción de sus estudiantes las cifras son 31.6% (Metropolitana) y 29.9% (Valparaíso). Metropolitana sigue teniendo la mayor proporción, pero la diferencia es pequeña.
+
+:::
+
+### b) Escuelas rurales por región
+
+¿Las escuelas rurales son igual de comunes en ambas regiones? Construye una tabla con el número de estudiantes por región y RURAL_ESTAB, y luego calcula la proporción de estudiantes en escuelas rurales de cada región.
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+preschool |>
+  count(NOM_REG_ESTAB, RURAL_ESTAB)
+
+preschool |>
+  group_by(NOM_REG_ESTAB) |>
+  summarise(share_rural = mean(RURAL_ESTAB == 1))
+```
+
+Valparaíso tiene 478 estudiantes en escuelas rurales de 7,361 (6.5%). Metropolitana tiene 873 de 27,023 (3.2%). Las escuelas rurales son mucho más comunes en Valparaíso.
+
+:::
+
+### c) Tamaño de la comuna y proporción rural
+
+¿Las comunas más grandes tienen menos escuelas rurales? Para las comunas con al menos 100 estudiantes, calcula el número de estudiantes y la proporción rural de cada comuna, luego crea un gráfico. Describe la relación.
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+preschool |>
+  group_by(NOM_COM_ESTAB) |>
+  summarise(n = n(),
+            rural_share = mean(RURAL_ESTAB == 1)) |>
+  filter(n >= 100) |>
+  ggplot(aes(x = n, y = rural_share)) +
+  geom_point()
+```
+
+La relación es negativa: las comunas con más estudiantes tienden a tener una menor proporción de escuelas rurales. Entre las 63 comunas con al menos 100 estudiantes, la correlación es de alrededor de −0.35: la tendencia es clara, pero no fuerte.
+
+:::
+
+### d) Edad relativa a la región
+
+Crea una variable que mida cuánto se aleja la edad de cada estudiante del promedio de edad de los estudiantes de su región. Para las comunas con al menos 1,000 estudiantes, ¿qué comuna tiene a sus estudiantes mayores en relación con su región?
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+preschool |>
+  group_by(NOM_REG_ESTAB) |>
+  mutate(age_vs_region = EDAD - mean(EDAD)) |>
+  group_by(NOM_COM_ESTAB) |>
+  summarise(n = n(),
+            avg_age_vs_region = mean(age_vs_region)) |>
+  filter(n >= 1000) |>
+  arrange(desc(avg_age_vs_region))
+```
+
+Viña del Mar tiene el promedio más alto (+0.16 años respecto de su región), seguida por La Florida (+0.10) y Maipú (+0.10). Puente Alto es la única por debajo del promedio de su región (−0.06).
+
+:::
+
+### e) Edad por región
+
+¿Los estudiantes de las dos regiones tienen edades similares? Crea un gráfico de EDAD para cada región y compara las medianas y la dispersión.
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+preschool |>
+  ggplot(aes(x = NOM_REG_ESTAB, y = EDAD)) +
+  geom_boxplot()
+```
+
+Ambas regiones tienen una mediana de edad de 4 y dispersiones similares. Los promedios de edad son 3.85 (Valparaíso) y 3.94 (Metropolitana), así que la diferencia es pequeña.
+
+:::
+
+## 5. Rendimiento estudiantil y consumo de alcohol {#students}
+
+**Base de datos:** `estudiantes/estudiantes.csv` — [⬇ Descargar el CSV](https://raw.githubusercontent.com/rocarvaj/rcd1-uai/main/data/estudiantes/estudiantes.csv) (haz clic derecho sobre el enlace y elige *Guardar enlace como…*; un clic normal abre el archivo en el navegador en lugar de guardarlo)
+
+::: {.callout-note title="Contexto"}
+Este conjunto de datos proviene de la colección UCI Student Performance. Describe a estudiantes de educación secundaria en Portugal, con información sobre su familia, sus hábitos y sus notas. Profesores y orientadores usan este tipo de datos para entender qué se relaciona con el rendimiento académico, como el tiempo de estudio o el consumo de alcohol. Las notas están en una escala de 0 a 20.
+:::
+
+### Variables
+
+| Variable | Definición |
+|---|---|
+| `sex` | Sexo del estudiante (F o M). |
+| `age` | Edad del estudiante (15 a 22). |
+| `higher` | Si el estudiante quiere seguir estudios superiores (yes o no). |
+| `studytime` | Tiempo de estudio semanal: menos de 2 horas, 2 a 5 horas, 5 a 10 horas, o más de 10 horas. |
+| `Dalc` | Consumo de alcohol en días de semana (1 = muy bajo, 5 = muy alto). |
+| `Walc` | Consumo de alcohol en fin de semana (1 = muy bajo, 5 = muy alto). |
+| `G1` | Nota del primer período (0 a 20). |
+| `G2` | Nota del segundo período (0 a 20). |
+| `G3` | Nota final (0 a 20). En estos ejercicios, una nota aprobatoria es G3 de al menos 10. |
+| `traveltime2` | Tiempo de viaje a la escuela (categorías de texto). |
+| `failures` | Número de reprobaciones anteriores (un valor falta). |
+
+### Cargar los datos
+
+```r
+library(tidyverse)
+# Puedes descargar el CSV (enlace de arriba) y leerlo desde tu computador,
+# o leerlo directamente desde la URL con el comando de abajo.
+students <- read_csv("https://raw.githubusercontent.com/rocarvaj/rcd1-uai/main/data/estudiantes/estudiantes.csv")
+```
+
+### a) Primera y nota final
+
+¿La nota del primer período se relaciona con la nota final? Crea un gráfico de G3 contra G1 y describe la relación.
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+students |>
+  ggplot(aes(x = G1, y = G3)) +
+  geom_point()
+```
+
+La relación es fuerte y positiva: los estudiantes que obtienen buenas notas en el primer período tienden a terminar bien. La nota del primer período es una buena señal temprana del resultado final.
+
+:::
+
+### b) Tasa de aprobación según consumo de alcohol en días de semana
+
+¿Los estudiantes que beben más entre semana aprueban con menos frecuencia? Calcula la tasa de aprobación (G3 de al menos 10) para cada nivel de Dalc. Asegúrate de que la comparación sea justa comparando porcentajes, y señala los grupos demasiado pequeños para interpretarlos.
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+students |>
+  mutate(pass = G3 >= 10) |>
+  count(Dalc, pass) |>
+  group_by(Dalc) |>
+  mutate(pass_pct = n / sum(n) * 100) |>
+  filter(pass)
+```
+
+Alternativa, usando `mean()` de una expresión lógica:
+
+```r
+students |>
+  group_by(Dalc) |>
+  summarise(n = n(),
+            pass_pct = mean(G3 >= 10) * 100)
+```
+
+Tasas de aprobación: el nivel 1 tiene 69.9% (de 276 estudiantes), el nivel 2 58.7% (de 75), el nivel 3 65.4% (de 26), el nivel 4 44.4% (de 9) y el nivel 5 77.8% (de 9). No hay una tendencia constante, y los grupos de 9 o 26 estudiantes son demasiado pequeños para sacar conclusiones.
+
+:::
+
+### c) Sexo y ambición
+
+¿Mujeres y hombres difieren en su deseo de seguir estudios superiores? Construye una tabla de sex por higher y luego calcula la proporción de cada sexo que responde sí.
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+students |>
+  count(sex, higher)
+
+students |>
+  group_by(sex) |>
+  summarise(share_higher = mean(higher == "yes"))
+```
+
+Mujeres: 204 de 208 quieren estudios superiores (98.1%). Hombres: 171 de 187 (91.4%). Casi todos los estudiantes quieren estudios superiores, y las mujeres son ligeramente más propensas a decir que sí.
+
+:::
+
+### d) Tiempo de estudio y nota
+
+¿Más tiempo de estudio semanal se asocia con notas finales más altas? Crea un gráfico de G3 para cada grupo de studytime y compara las medianas.
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+students |>
+  ggplot(aes(x = studytime, y = G3)) +
+  geom_boxplot()
+```
+
+Las medianas son 10 (menos de 2 horas), 11 (2 a 5 horas), 12 (5 a 10 horas) y 12 (más de 10 horas). Los estudiantes que estudian más tienden a tener notas un poco más altas, pero las cajas se superponen mucho.
+
+:::
+
+### e) Cambio durante el año
+
+Crea una variable con el cambio de la nota de cada estudiante desde el primer período hasta la nota final. ¿Cuál es el cambio promedio por sexo, y qué proporción de estudiantes mejoró (G3 mayor que G1)?
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+students |>
+  mutate(change = G3 - G1) |>
+  group_by(sex) |>
+  summarise(mean_change = mean(change),
+            share_improved = mean(change > 0))
+```
+
+En promedio, las notas bajan levemente de G1 a G3: −0.65 puntos para las mujeres y −0.32 para los hombres. Alrededor de 37.5% de las mujeres mejoró, frente a 34.8% de los hombres. Las notas tienden a bajar durante el año, y la caída es un poco mayor para las mujeres.
+
+:::
+
+## 6. Festival de la Canción de Eurovisión {#eurovision}
+
+**Base de datos:** `eurovision/eurovision.csv` — [⬇ Descargar el CSV](https://raw.githubusercontent.com/rocarvaj/rcd1-uai/main/data/eurovision/eurovision.csv) (haz clic derecho sobre el enlace y elige *Guardar enlace como…*; un clic normal abre el archivo en el navegador en lugar de guardarlo)
+
+::: {.callout-note title="Contexto"}
+El Festival de la Canción de Eurovisión es una competencia europea anual en la que cada país envía una canción. Cada año tiene dos semifinales y una final. Las canciones son evaluadas por jurados y espectadores. La base registra el desempeño, los puntos y los resultados de cada canción, para estudiar qué separa a las canciones que clasifican de las que ganan.
+:::
+
+### Variables
+
+| Variable | Definición |
+|---|---|
+| `ciudad_anfitriona` | Ciudad sede del festival de ese año. |
+| `anno` | Año del festival (14 años). |
+| `pais_anfitrion` | País sede. |
+| `fase` | Etapa: first-semi-final, second-semi-final o grand-final. |
+| `artista` | Nombre del artista que se presenta. |
+| `cancion` | Título de la canción. |
+| `pais_artista` | País que representa el artista. |
+| `orden` | Posición en el orden de presentación. |
+| `puntos` | Puntos que recibió la canción en su etapa. |
+| `ranking` | Lugar de la canción en su etapa. |
+| `finalista` | Sí si la canción clasificó a la final. Las filas de la final siempre dicen No, porque la pregunta no aplica. |
+| `ganadora` | Sí marca la canción ganadora de cada año (14 canciones por etapa en los datos). |
+
+### Cargar los datos
+
+```r
+library(tidyverse)
+# Puedes descargar el CSV (enlace de arriba) y leerlo desde tu computador,
+# o leerlo directamente desde la URL con el comando de abajo.
+eurovision <- read_csv("https://raw.githubusercontent.com/rocarvaj/rcd1-uai/main/data/eurovision/eurovision.csv")
+```
+
+### a) Puntos sobre el promedio de su etapa
+
+Crea una variable con cuántos puntos recibió cada canción comparado con el promedio de su etapa. En la final, ¿qué cinco canciones superaron más su promedio de etapa?
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+eurovision |>
+  group_by(fase) |>
+  mutate(vs_stage = puntos - mean(puntos)) |>
+  filter(fase == "grand-final") |>
+  arrange(desc(vs_stage)) |>
+  select(anno, cancion, pais_artista, puntos, vs_stage)
+```
+
+Las cinco primeras son Amar Pelos Dois (Portugal, 2017, 758 puntos, +626 sobre el promedio de la etapa), Stefania (Ucrania, 2022, 631, +499), Beautiful Mess (Bulgaria, 2017, 615, +483), 1944 (Ucrania, 2016, 534, +402) y TOY (Israel, 2018, 529, +397).
+
+:::
+
+### b) Orden de presentación y puntos
+
+¿La posición de una canción en el orden de presentación se relaciona con los puntos que recibe? Crea un gráfico de puntos contra orden y descríbelo.
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+eurovision |>
+  ggplot(aes(x = orden, y = puntos)) +
+  geom_point()
+```
+
+La relación es débil y positiva: las canciones presentadas más tarde en el show tienden a recibir algunos puntos más. El efecto es pequeño comparado con la dispersión de los puntos.
+
+:::
+
+### c) Tasa de clasificación por país
+
+¿Qué países clasifican con más frecuencia desde las semifinales? Compara el porcentaje de las participaciones en semifinales de cada país que clasificaron, usando solo países con al menos 8 participaciones. Asegúrate de que la comparación sea justa, para que los países que envían más canciones no salgan favorecidos.
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+eurovision |>
+  filter(fase != "grand-final") |>
+  count(pais_artista, finalista) |>
+  group_by(pais_artista) |>
+  mutate(entries = sum(n),
+         qualify_pct = n / sum(n) * 100) |>
+  filter(finalista == "Yes", entries >= 8) |>
+  arrange(desc(qualify_pct))
+```
+
+Alternativa, usando `mean()` de una expresión lógica:
+
+```r
+eurovision |>
+  filter(fase != "grand-final") |>
+  group_by(pais_artista) |>
+  summarise(entries = n(),
+            qualify_pct = mean(finalista == "Yes") * 100) |>
+  filter(entries >= 8) |>
+  arrange(desc(qualify_pct))
+```
+
+Ucrania clasificó siempre (100%, 11 participaciones), seguida por Azerbaiyán (92.3%) y Suecia (91.7%). Macedonia del Norte tiene la menor proporción (14.3%). Un conteo simple de clasificaciones favorecería a los países que envían más participaciones.
+
+:::
+
+### d) Puntos por etapa
+
+¿Las etapas puntúan de manera distinta? Crea un gráfico de puntos para cada fase y compara las medianas.
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+eurovision |>
+  ggplot(aes(x = fase, y = puntos)) +
+  geom_boxplot()
+```
+
+La mediana es 75.5 en la primera semifinal, 73.5 en la segunda y 93.5 en la final. Los puntajes de la final son más altos, lo que es consistente con que los finalistas sean las canciones más fuertes.
+
+:::
+
+### e) Clasificación por etapa
+
+¿Cuántas canciones clasificaron desde cada semifinal? Construye una tabla de fase por finalista y describe el patrón.
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+eurovision |>
+  count(fase, finalista)
+```
+
+La primera semifinal envió 140 canciones a la final y 104 no clasificaron. La segunda envió 140 y 108 no clasificaron. Las filas de la final están todas marcadas como No, porque la clasificación no aplica ahí.
+
+:::
+
+## 7. Proyectos de Kickstarter {#kickstarter}
+
+**Base de datos:** `kickstarter/kickstarter-lite.csv` — [⬇ Descargar el CSV](https://raw.githubusercontent.com/rocarvaj/rcd1-uai/main/data/kickstarter/kickstarter-lite.csv) (haz clic derecho sobre el enlace y elige *Guardar enlace como…*; un clic normal abre el archivo en el navegador en lugar de guardarlo)
+
+::: {.callout-note title="Contexto"}
+Kickstarter es una plataforma en la que los creadores piden al público que financie un proyecto. Un proyecto fija una meta de financiamiento y una fecha límite. Si alcanza la meta, es exitoso y el creador recibe el dinero comprometido; si no, fracasa. La base registra la categoría, la meta, los aportes y los respaldantes de cada proyecto, para estudiar qué distingue a los proyectos exitosos.
+:::
+
+### Variables
+
+| Variable | Definición |
+|---|---|
+| `ID` | Identificador del proyecto. |
+| `name` | Título del proyecto. |
+| `category` | Categoría detallada (por ejemplo Documentary, Apps). |
+| `main_category` | Categoría principal (15 valores, por ejemplo Film & Video, Music, Technology). |
+| `currency` | Moneda en que el proyecto fijó su meta. |
+| `goal` | Meta de financiamiento en la moneda original. |
+| `pledged` | Monto comprometido en la moneda original. |
+| `state` | Estado final: successful (alcanzó la meta), failed (no la alcanzó) o canceled (el creador lo canceló). |
+| `backers` | Número de personas que aportaron. |
+| `country` | País del creador. |
+| `usd_pledged_real` | Monto comprometido, convertido a USD. |
+| `usd_goal_real` | Meta de financiamiento, convertida a USD. |
+
+### Cargar los datos
+
+```r
+library(tidyverse)
+# Puedes descargar el CSV (enlace de arriba) y leerlo desde tu computador,
+# o leerlo directamente desde la URL con el comando de abajo.
+kickstarter <- read_csv("https://raw.githubusercontent.com/rocarvaj/rcd1-uai/main/data/kickstarter/kickstarter-lite.csv")
+```
+
+### a) Meta según resultado
+
+¿Los proyectos exitosos fijan metas más pequeñas? Crea un gráfico de usd_goal_real para cada state, usando metas de hasta 100,000 USD, y compara las medianas.
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+kickstarter |>
+  filter(usd_goal_real <= 100000) |>
+  ggplot(aes(x = state, y = usd_goal_real)) +
+  geom_boxplot()
+```
+
+Las medianas de las metas son 10,000 USD para proyectos cancelados, 7,499 USD para los fallidos y 4,000 USD para los exitosos. Las metas más pequeñas tienen más probabilidad de alcanzarse.
+
+:::
+
+### b) Excedente sobre la meta
+
+Crea una variable con el excedente de cada proyecto, en USD. ¿Cuál es la mediana del excedente por main_category? ¿Qué categorías superan su meta en un proyecto típico?
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+kickstarter |>
+  mutate(surplus = usd_pledged_real - usd_goal_real) |>
+  group_by(main_category) |>
+  summarise(median_surplus = median(surplus)) |>
+  arrange(desc(median_surplus))
+```
+
+Solo cuatro categorías tienen una mediana de excedente positiva: Comics (+106 USD), Dance (+67), Theater (+50) y Music (+35). Technology tiene la mediana más negativa (−9,844 USD), seguida por Food (−4,976). Se usa la mediana porque unos pocos proyectos muy grandes distorsionarían el promedio.
+
+:::
+
+### c) Respaldantes y dinero
+
+¿Un proyecto con más respaldantes recauda más dinero? Crea un gráfico de usd_pledged_real contra backers para proyectos con menos de 100,000 USD comprometidos y describe la relación.
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+kickstarter |>
+  filter(usd_pledged_real < 100000) |>
+  ggplot(aes(x = backers, y = usd_pledged_real)) +
+  geom_point()
+```
+
+La relación es fuerte y positiva: más respaldantes significa más dinero. La mayoría de los puntos están cerca de la esquina inferior izquierda, así que el proyecto típico es pequeño.
+
+:::
+
+### d) Proyectos cancelados por categoría
+
+¿Qué categorías tienen más proyectos cancelados? Construye una tabla de main_category por state e identifica las categorías con más proyectos cancelados.
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+kickstarter |>
+  count(main_category, state)
+```
+
+Games tiene más proyectos cancelados (371), seguida por Film & Video (275) y Design (268). Los conteos dependen de cuántos proyectos tiene cada categoría, así que estos números todavía no son una comparación justa.
+
+:::
+
+### e) Aporte por respaldante según categoría
+
+¿Qué categoría recibe más dinero por respaldante? Compara la mediana del aporte por respaldante, usando proyectos con al menos un respaldante, en lugar del dinero total recaudado. Asegúrate de que la comparación sea justa, para que las categorías grandes no salgan favorecidas.
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+kickstarter |>
+  filter(backers > 0) |>
+  mutate(pledge_per_backer = usd_pledged_real / backers) |>
+  group_by(main_category) |>
+  summarise(median_ppb = median(pledge_per_backer)) |>
+  arrange(desc(median_ppb))
+```
+
+Film & Video lidera (61.50 USD por respaldante), seguida por Dance (60.26) y Design (57.71). Journalism tiene el menor (30.13). Los totales ordenarían las categorías por tamaño, no por cuánto aporta cada persona.
+
+:::
+
+## 8. Pedidos de Librería TK {#library}
+
+**Base de datos:** `libreriaTK/LibreriaTK1000.csv` — [⬇ Descargar el CSV](https://raw.githubusercontent.com/rocarvaj/rcd1-uai/main/data/libreriaTK/LibreriaTK1000.csv) (haz clic derecho sobre el enlace y elige *Guardar enlace como…*; un clic normal abre el archivo en el navegador en lugar de guardarlo)
+
+::: {.callout-note title="Contexto"}
+Librería TK es una cadena de librerías que vende por tres canales: su tienda en Santiago, sus tiendas regionales (Regiones) y su página web. Cada fila es un pedido. Los gerentes quieren saber qué canal vende qué tipo de libro, qué tan rápido se despachan los pedidos y si se entregan completos. Algunas unidades no están documentadas en la fuente, así que indica cualquier supuesto que hagas.
+:::
+
+### Variables
+
+| Variable | Definición |
+|---|---|
+| `id_pedido` | Identificador del pedido. |
+| `id_cliente` | Identificador del cliente (por ejemplo CL0033). |
+| `Tienda` | Canal de venta: Santiago, Regiones o Webpage. |
+| `TipoLibro` | Tipo de libro: Novelas, Academicos o CienciaFiccion. |
+| `und_pedidas` | Número de unidades pedidas. |
+| `und_despachadas` | Número de unidades realmente despachadas. |
+| `ano_despacho` | Año del despacho (2022 a 2024). |
+| `mes_despacho` | Mes del despacho (1 a 12). |
+| `lead_time` | Tiempo entre el pedido y su despacho. La unidad no está documentada; supón días. |
+| `rating` | Calificación del cliente sobre el pedido. La escala no está documentada. |
+
+### Cargar los datos
+
+```r
+library(tidyverse)
+# Puedes descargar el CSV (enlace de arriba) y leerlo desde tu computador,
+# o leerlo directamente desde la URL con el comando de abajo.
+orders <- read_csv("https://raw.githubusercontent.com/rocarvaj/rcd1-uai/main/data/libreriaTK/LibreriaTK1000.csv")
+```
+
+### a) Proporción de pedidos completos por canal
+
+¿Qué canal despacha pedidos completos con más frecuencia? Compara el porcentaje de pedidos en que und_despachadas es igual a und_pedidas. Asegúrate de que la comparación sea justa, para que los canales con más pedidos no se vean mejor solo por ser más grandes.
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+orders |>
+  mutate(complete = und_despachadas == und_pedidas) |>
+  count(Tienda, complete) |>
+  group_by(Tienda) |>
+  mutate(complete_pct = n / sum(n) * 100) |>
+  filter(complete) |>
+  arrange(desc(complete_pct))
+```
+
+Alternativa, usando `mean()` de una expresión lógica:
+
+```r
+orders |>
+  group_by(Tienda) |>
+  summarise(complete_pct = mean(und_despachadas == und_pedidas) * 100) |>
+  arrange(desc(complete_pct))
+```
+
+Webpage despacha completo el 98.1% de sus pedidos, Santiago 92.5% y Regiones 81.3%. Regiones tiene la mayor cantidad de pedidos que no se despachan completos.
+
+:::
+
+### b) Tiempo de despacho por canal
+
+¿Qué canal despacha más rápido? Crea un gráfico de lead_time para cada Tienda y compara las medianas.
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+orders |>
+  ggplot(aes(x = Tienda, y = lead_time)) +
+  geom_boxplot()
+```
+
+La mediana del tiempo de despacho es 2 en Webpage y 5 tanto en Santiago como en Regiones. Los pedidos de Webpage se despachan más rápido.
+
+:::
+
+### c) Faltante
+
+Crea una variable con el faltante de cada pedido, es decir, las unidades pedidas que no se despacharon. ¿Qué proporción de pedidos tiene algún faltante (faltante mayor que 0) para cada TipoLibro?
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+orders |>
+  mutate(shortfall = und_pedidas - und_despachadas) |>
+  group_by(TipoLibro) |>
+  summarise(share_short = mean(shortfall > 0))
+```
+
+Cerca de 9.7% de los pedidos de libros académicos tienen algún faltante, 8.6% de las novelas y 4.5% de los pedidos de ciencia ficción. Los libros académicos son los que más probablemente quedan incompletos.
+
+:::
+
+### d) Tipo de libro por canal
+
+¿Qué canal vende más libros académicos? Construye una tabla de Tienda por TipoLibro y luego calcula la proporción de libros académicos dentro de cada canal.
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+orders |>
+  count(Tienda, TipoLibro)
+
+orders |>
+  group_by(Tienda) |>
+  summarise(academic_share = mean(TipoLibro == "Academicos"))
+```
+
+Webpage vende más libros académicos en términos absolutos (2,145). Como proporción de los pedidos de cada canal, Regiones tiene la mayor participación (36.1%), seguida por Webpage (26.7%) y Santiago (15.0%).
+
+:::
+
+### e) Tiempo de despacho y calificación
+
+¿Un tiempo de despacho más largo se relaciona con una calificación más baja del cliente? Crea un gráfico de rating contra lead_time y describe la relación.
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+orders |>
+  ggplot(aes(x = lead_time, y = rating)) +
+  geom_point()
+```
+
+La relación es débil y negativa: los pedidos con tiempos de despacho más largos tienden a tener calificaciones un poco más bajas, pero la dispersión es muy grande.
+
+:::
+
+## 9. Población de Chile por región {#chile}
+
+**Base de datos:** `pob-chile/poblacion-chile.csv` — [⬇ Descargar el CSV](https://raw.githubusercontent.com/rocarvaj/rcd1-uai/main/data/pob-chile/poblacion-chile.csv) (haz clic derecho sobre el enlace y elige *Guardar enlace como…*; un clic normal abre el archivo en el navegador en lugar de guardarlo)
+
+::: {.callout-note title="Contexto"}
+Esta tabla entrega la población de las 16 regiones de Chile, separada por sexo y por ubicación urbana o rural. Los planificadores usan este tipo de datos para decidir dónde construir escuelas, hospitales y transporte. La fuente no indica el año del censo, así que no presentes estas cifras como actuales.
+:::
+
+### Variables
+
+| Variable | Definición |
+|---|---|
+| `region` | Región de Chile (16 valores). Los nombres están escritos como en el archivo fuente. |
+| `tipo` | Categoría de la fila: total, hombres, mujeres, urbano, rural, y las combinaciones sexo-ubicación hombre_urbano, mujer_urbano, hombre_rural y mujer_rural. |
+| `poblacion` | Número de habitantes en esa región y categoría. |
+
+### Cargar los datos
+
+```r
+library(tidyverse)
+# Puedes descargar el CSV (enlace de arriba) y leerlo desde tu computador,
+# o leerlo directamente desde la URL con el comando de abajo.
+chile <- read_csv("https://raw.githubusercontent.com/rocarvaj/rcd1-uai/main/data/pob-chile/poblacion-chile.csv")
+```
+
+### a) Tamaño de la región y proporción urbana
+
+¿Las regiones más grandes son más urbanas? El total de cada región es su valor más alto, así que usa `total = max(poblacion)` dentro de cada región, calcula la proporción urbana y crea un gráfico de total contra la proporción urbana.
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+chile |>
+  group_by(region) |>
+  mutate(total = max(poblacion),
+         pct_urban = poblacion / total * 100) |>
+  filter(tipo == "urbano") |>
+  ggplot(aes(x = total, y = pct_urban)) +
+  geom_point()
+```
+
+La región más grande, Metropolitana, es la más urbana (96.3%). La relación es positiva pero no perfecta: las regiones de tamaño mediano Ñuble (69.4%) y La Araucanía (70.9%) son menos urbanas que la pequeña Aysén (79.6%).
+
+:::
+
+### b) Poblaciones urbana y rural
+
+Compara las poblaciones urbanas y rurales típicas entre regiones. Para urbano y rural, calcula la media, la mediana y el máximo de poblacion. ¿Qué notas?
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+chile |>
+  filter(tipo %in% c("urbano", "rural")) |>
+  group_by(tipo) |>
+  summarise(mean_pop = mean(poblacion),
+            median_pop = median(poblacion),
+            max_pop = max(poblacion))
+```
+
+Las poblaciones urbanas son mucho más grandes: la media es 964,016 y la mediana 590,890 para lo urbano, frente a 134,359 y 144,700 para lo rural. El máximo urbano (Metropolitana) es de unos 6.8 millones, muy por encima de cualquier valor rural.
+
+:::
+
+### c) Proporción de mujeres de cada región
+
+¿Qué región tiene la mayor proporción de mujeres? Asegúrate de que la comparación sea justa: la proporción debe relativizarse al total propio de la región, no al total nacional ni al conteo de mujeres. Calcúlala para cada región.
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+chile |>
+  group_by(region) |>
+  mutate(total = max(poblacion),
+         pct_women = poblacion / total * 100) |>
+  filter(tipo == "mujeres") |>
+  select(region, pct_women) |>
+  arrange(desc(pct_women))
+```
+
+Biobío tiene la mayor proporción de mujeres (51.8%), seguida por Ñuble (51.6%) y Valparaíso (51.5%). Aysén tiene la menor (48.0%), seguida por Antofagasta (48.1%).
+
+:::
+
+### d) Proporción rural
+
+Crea una variable con la población rural de cada región como porcentaje de su total, tomando como total el máximo regional. ¿Cuáles son las regiones más rurales y cuáles las menos?
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+chile |>
+  group_by(region) |>
+  mutate(total = max(poblacion),
+         pct_rural = poblacion / total * 100) |>
+  filter(tipo == "rural") |>
+  select(region, pct_rural) |>
+  arrange(desc(pct_rural))
+```
+
+Ñuble (30.6%), La Araucanía (29.1%) y Los Ríos (28.3%) son las más rurales. Las menos rurales son Metropolitana (3.7%), Antofagasta (5.9%) y Tarapacá (6.2%).
+
+:::
+
+### e) Dispersión por categoría
+
+¿Qué categoría de población varía más entre regiones? Crea un gráfico de poblacion para cada tipo y compara la dispersión.
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+chile |>
+  ggplot(aes(x = tipo, y = poblacion)) +
+  geom_boxplot()
+```
+
+La categoría total tiene la dispersión más amplia (mediana 682,560, máximo 7.1 millones), porque incluye la región Metropolitana, que es muy grande. Las categorías de sexo y ubicación son mucho más pequeñas y más homogéneas.
+
+:::
+
+## 10. Población urbana y rural en Sudamérica {#sudam}
+
+**Base de datos:** `poblacion-sudam.csv` — [⬇ Descargar el CSV](https://raw.githubusercontent.com/rocarvaj/rcd1-uai/main/data/poblacion-sudam.csv) (haz clic derecho sobre el enlace y elige *Guardar enlace como…*; un clic normal abre el archivo en el navegador en lugar de guardarlo)
+
+::: {.callout-note title="Contexto"}
+Esta tabla entrega la población urbana y rural de 13 países sudamericanos. Cada país aparece dos veces, una para su población urbana y otra para su población rural. La fuente no indica el año. Comparar países solo es justo cuando la medida se ajusta al tamaño de cada país, lo que este ejercicio te pide decidir.
+:::
+
+### Variables
+
+| Variable | Definición |
+|---|---|
+| `Pais` | País (13 valores). |
+| `Tipo` | Urbana (urbana) o Rural. |
+| `Poblacion` | Número de habitantes de ese país en esa categoría. |
+
+### Cargar los datos
+
+```r
+library(tidyverse)
+# Puedes descargar el CSV (enlace de arriba) y leerlo desde tu computador,
+# o leerlo directamente desde la URL con el comando de abajo.
+population <- read_csv("https://raw.githubusercontent.com/rocarvaj/rcd1-uai/main/data/poblacion-sudam.csv")
+```
+
+### a) Razón urbano-rural
+
+Crea una variable con la razón entre población urbana y rural de cada país. ¿Qué país tiene la razón más alta y cuál la más baja?
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+population |>
+  group_by(Pais) |>
+  mutate(total = mean(Poblacion) * n()) |>
+  filter(Tipo == "Urbana") |>
+  mutate(ratio = Poblacion / (total - Poblacion)) |>
+  arrange(desc(ratio))
+```
+
+Uruguay tiene la razón más alta (24.0 personas urbanas por cada persona rural), seguido por Argentina (13.3). Guyana tiene la más baja (0.37), lo que significa que tiene más población rural que urbana. Trinidad y Tobago (1.08) está cerca del equilibrio.
+
+:::
+
+### b) Ranking de países según urbanización
+
+¿Qué países ocupan los primeros lugares según la proporción urbana, y cuáles según la población urbana absoluta? ¿Qué ranking es la medida justa de urbanización, y por qué? Calcula la proporción urbana como porcentaje del total de cada país.
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+population |>
+  group_by(Pais) |>
+  mutate(total = mean(Poblacion) * n(),
+         urban_share = Poblacion / total * 100) |>
+  filter(Tipo == "Urbana") |>
+  arrange(desc(urban_share))
+```
+
+Según la proporción urbana, los cinco primeros son Uruguay (96%), Argentina (93%), Venezuela (88%), Brasil (88%) y Chile (85%). Según la población urbana absoluta, lideran Brasil (186.8 millones), Argentina (42.0 millones), Colombia (40.6 millones), Perú (26.0 millones) y Venezuela (25.0 millones). La proporción es la medida justa de urbanización, porque las cifras absolutas reflejan sobre todo el tamaño del país.
+
+:::
+
+### c) Población total por país
+
+Construye una tabla con la población total de cada país, ordenada de mayor a menor. Ten en cuenta que la tabla no tiene una fila de total, así que necesitas una forma de obtener el total a partir de las dos filas de cada país.
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+population |>
+  group_by(Pais) |>
+  summarise(total = mean(Poblacion) * n()) |>
+  arrange(desc(total))
+```
+
+Cada país tiene exactamente dos filas, así que mean(Poblacion) * n() da la suma de las dos. Brasil es el más grande (212,253,150), seguido por Colombia (50,771,878) y Argentina (45,111,229). Guyana y Surinam son los más pequeños.
+
+:::
+
+### d) Tamaño y urbanización
+
+¿Los países más grandes son más urbanos? Calcula el total de cada país y su proporción urbana, y crea un gráfico de total contra la proporción urbana.
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+population |>
+  group_by(Pais) |>
+  mutate(total = mean(Poblacion) * n()) |>
+  filter(Tipo == "Urbana") |>
+  mutate(urban_share = Poblacion / total * 100) |>
+  ggplot(aes(x = total, y = urban_share)) +
+  geom_point()
+```
+
+No hay un patrón claro. Brasil (88%) y Argentina (93%) son muy urbanos y grandes, pero Uruguay (96%) es pequeño, y Ecuador (63%) y Paraguay (62%) son de tamaño medio y mucho más rurales. El tamaño no determina la urbanización en esta tabla.
+
+:::
+
+### e) Columnas apiladas urbano y rural
+
+Crea un gráfico de la población urbana y rural de cada país. ¿Qué país tiene la mayor población rural?
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+population |>
+  ggplot(aes(x = Pais, y = Poblacion, fill = Tipo)) +
+  geom_col()
+```
+
+Brasil tiene la mayor población rural (25,470,378), muy por encima de Colombia. En un gráfico apilado las barras muestran tamaños absolutos, así que los países grandes dominan la imagen.
+
+:::
+
+## 11. Ventas de bienes raíces (Connecticut) {#sales}
+
+**Base de datos:** `rs_sales/real_estate_sales.csv` — [⬇ Descargar el CSV](https://raw.githubusercontent.com/rocarvaj/rcd1-uai/main/data/rs_sales/real_estate_sales.csv) (haz clic derecho sobre el enlace y elige *Guardar enlace como…*; un clic normal abre el archivo en el navegador en lugar de guardarlo)
+
+::: {.callout-note title="Contexto"}
+Este conjunto de datos registra ventas de propiedades residenciales en 123 pueblos de Connecticut. El tasador de cada pueblo asigna a cada propiedad un valor de tasación, que se usa para los impuestos. El precio de venta es lo que el comprador efectivamente pagó. Comparar ambos muestra si las tasaciones siguen al mercado. Algunas ventas tienen un código de no uso porque podrían no reflejar una transacción de mercado normal.
+:::
+
+### Variables
+
+| Variable | Definición |
+|---|---|
+| `serial_number` | Identificador del registro. |
+| `list_year` | Año de la lista de tasación (2016 a 2020). |
+| `date_recorded` | Fecha del registro de venta (texto). |
+| `town` | Pueblo donde está la propiedad (123 valores). |
+| `address` | Dirección. |
+| `assessed_value` | Valor asignado por el tasador del pueblo para fines tributarios (USD). |
+| `sale_amount` | Precio al que se vendió la propiedad (USD). |
+| `residential_type` | Tipo de vivienda: Single Family, Two Family, Three Family, Four Family o Condo. |
+| `non_use_code` | Código que marca ventas que podrían no reflejar una transacción normal, por ejemplo 07 - Change in Property. |
+| `assessor_remarks` | Notas escritas por el tasador (texto). |
+
+### Cargar los datos
+
+```r
+library(tidyverse)
+# Puedes descargar el CSV (enlace de arriba) y leerlo desde tu computador,
+# o leerlo directamente desde la URL con el comando de abajo.
+sales <- read_csv("https://raw.githubusercontent.com/rocarvaj/rcd1-uai/main/data/rs_sales/real_estate_sales.csv")
+```
+
+### a) Ventas por tipo y año
+
+¿Cuántas ventas de cada residential_type se registraron en cada list_year? Construye una tabla y describe el patrón. ¿Los conteos son comparables entre años?
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+sales |>
+  count(list_year, residential_type)
+```
+
+Las viviendas Single Family dominan cada año (por ejemplo 259 ventas en 2017 y 131 en 2020). Los conteos difieren mucho entre años; por ejemplo, solo aparecen 66 ventas en 2016, así que comparar proporciones es más confiable que comparar conteos.
+
+:::
+
+### b) Venta por sobre la tasación
+
+Crea una variable con la brecha de cada venta: la diferencia entre el precio de venta y el valor de tasación de esa propiedad. ¿Cuál es la mediana de la brecha para cada residential_type y qué proporción de ventas tiene una brecha positiva?
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+sales |>
+  mutate(gap = sale_amount - assessed_value) |>
+  group_by(residential_type) |>
+  summarise(median_gap = median(gap),
+            share_positive = mean(gap > 0)) |>
+  arrange(desc(median_gap))
+```
+
+Las casas Four Family tienen la mayor mediana de brecha (150,365 USD) y la mayor proporción de brechas positivas (83.3%). Les siguen los condominios (mediana de brecha 56,105, 75.0% positivas). Las casas Two Family tienen la menor mediana de brecha (11,970) y la menor proporción positiva (55.4%).
+
+:::
+
+### c) Precio por tipo
+
+¿Qué tipo de vivienda tiene la mediana de precio de venta más alta? Usa ventas de hasta 2,000,000 USD y crea un gráfico de la mediana de sale_amount para cada residential_type.
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+sales |>
+  filter(between(sale_amount, 0, 2000000)) |>
+  group_by(residential_type) |>
+  summarise(median_sale = median(sale_amount)) |>
+  ggplot(aes(x = residential_type, y = median_sale)) +
+  geom_col()
+```
+
+Las viviendas Single Family tienen la mediana de precio de venta más alta (185,000 USD), seguidas por Four Family (157,000) y Two Family (135,000). Three Family tiene la más baja (122,500). Single Family es el tipo más común, así que su mediana descansa en muchas observaciones.
+
+:::
+
+### d) Pueblos según la razón tasación-precio
+
+¿Qué pueblos tienen tasaciones altas en relación con sus precios de venta? Compara la mediana de la razón entre assessed_value y sale_amount, usando solo pueblos con al menos 15 ventas. Asegúrate de que la comparación sea justa, para que los pueblos con muchas ventas no dominen.
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+sales |>
+  group_by(town) |>
+  summarise(n = n(),
+            median_ratio = median(assessed_value / sale_amount)) |>
+  filter(n >= 15) |>
+  arrange(desc(median_ratio))
+```
+
+Vernon tiene la razón más alta (1.22, con 25 ventas), seguido por New London (1.08) y New Haven (1.06). Una razón por encima de 1 significa que la tasación supera el precio. Sterling (0.47) y Danbury (0.53) tienen las razones más bajas. El número total de ventas de un pueblo no te diría esto.
+
+:::
+
+### e) Tasación y precio
+
+¿Los valores de tasación más altos se asocian con precios de venta más altos? Crea un gráfico de sale_amount contra assessed_value para ventas de hasta 2,000,000 USD y describe la relación.
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+sales |>
+  filter(between(sale_amount, 0, 2000000)) |>
+  ggplot(aes(x = assessed_value, y = sale_amount)) +
+  geom_point()
+```
+
+La relación es fuerte y positiva. Los puntos por encima de la diagonal (donde el precio supera la tasación) son comunes, como muestran las proporciones de brechas positivas de la parte b.
+
+:::
+
+## 12. Ventas de supermercado {#supermarket}
+
+**Base de datos:** `supermarket-sale/supermarket-sales.csv` — [⬇ Descargar el CSV](https://raw.githubusercontent.com/rocarvaj/rcd1-uai/main/data/supermarket-sale/supermarket-sales.csv) (haz clic derecho sobre el enlace y elige *Guardar enlace como…*; un clic normal abre el archivo en el navegador en lugar de guardarlo)
+
+::: {.callout-note title="Contexto"}
+Este conjunto de datos contiene facturas de un supermercado con tres sucursales en Myanmar. Cada fila es una factura. El conjunto no entrega fechas. Cada factura tiene un total que incluye un 5% de impuesto sobre el subtotal. Los gerentes quieren entender qué líneas de producto se venden, cómo pagan los clientes y qué tan satisfechos están.
+:::
+
+### Variables
+
+| Variable | Definición |
+|---|---|
+| `Invoice_ID` | Identificador de la factura. |
+| `Branch` | Sucursal A, B o C. |
+| `City` | Ciudad de la sucursal (Yangon, Mandalay o Naypyitaw). Revisa la tabla para ver cómo se relacionan las sucursales con las ciudades. |
+| `Customer_type` | Member (miembro del programa de fidelidad) o Normal (no miembro). |
+| `Gender` | Género del cliente (Female o Male). |
+| `Product_line` | Línea de producto de la compra (6 valores, por ejemplo Food and beverages, Fashion accessories). |
+| `Unit_price` | Precio de una unidad (USD). |
+| `Quantity` | Número de unidades compradas. |
+| `Total` | Monto total pagado, incluido el 5% de impuesto (USD). |
+| `Payment` | Método de pago: Cash, Credit card o Ewallet. |
+| `Rating` | Calificación de satisfacción del cliente de 1 a 10. |
+| `Hour` | Hora del día de la compra. |
+
+### Cargar los datos
+
+```r
+library(tidyverse)
+# Puedes descargar el CSV (enlace de arriba) y leerlo desde tu computador,
+# o leerlo directamente desde la URL con el comando de abajo.
+market <- read_csv("https://raw.githubusercontent.com/rocarvaj/rcd1-uai/main/data/supermarket-sale/supermarket-sales.csv")
+```
+
+### a) Calificación por línea de producto
+
+¿Qué línea de producto recibe las calificaciones más altas? Crea un gráfico de la mediana de Rating para cada Product_line.
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+market |>
+  group_by(Product_line) |>
+  summarise(median_rating = median(Rating)) |>
+  arrange(desc(median_rating)) |>
+  ggplot(aes(x = Product_line, y = median_rating)) +
+  geom_col()
+```
+
+Food and beverages tiene la mediana de calificación más alta (7.3), seguida por Health and beauty (7.2). Electronic accessories y Sports and travel son las más bajas (6.7). Las diferencias son pequeñas.
+
+:::
+
+### b) Calificación y gasto total
+
+¿Los clientes que gastan más dan calificaciones más altas? Crea un gráfico de Rating contra Total y describe la relación.
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+market |>
+  ggplot(aes(x = Total, y = Rating)) +
+  geom_point()
+```
+
+No hay un patrón visible. Las calificaciones se ven similares en todos los niveles de gasto, así que el gasto no predice la satisfacción.
+
+:::
+
+### c) Impuesto pagado
+
+Crea una variable con el impuesto incluido en cada factura. ¿Cuál es el impuesto promedio por factura para cada línea de producto?
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+market |>
+  mutate(tax = Total - Unit_price * Quantity) |>
+  group_by(Product_line) |>
+  summarise(avg_tax = mean(tax)) |>
+  arrange(desc(avg_tax))
+```
+
+Home and lifestyle tiene el impuesto promedio más alto (16.03 USD por factura), seguido por Sports and travel (15.81). Fashion accessories tiene el más bajo (14.53).
+
+:::
+
+### d) Sucursal y método de pago
+
+¿Cómo pagan los clientes en cada sucursal? Construye una tabla de Branch por Payment. Luego verifica si cada sucursal corresponde a una sola ciudad.
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+market |>
+  count(Branch, Payment)
+
+market |>
+  count(Branch, City)
+```
+
+Los métodos de pago están bastante repartidos. Sucursal A: Cash 110, Credit card 104, Ewallet 126. Sucursal B: 110, 109, 113. Sucursal C: 124, 98, 106. Cada sucursal corresponde a una sola ciudad (A a Yangon, B a Mandalay, C a Naypyitaw), así que Branch y City dan la misma información.
+
+:::
+
+### e) Participación de facturas grandes por sucursal
+
+¿Qué sucursal tiene la mayor proporción de facturas grandes? Usa facturas con un Total de al menos 300. Asegúrate de que la comparación sea justa comparando porcentajes, no la cantidad de esas facturas.
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+market |>
+  mutate(big = Total >= 300) |>
+  count(Branch, big) |>
+  group_by(Branch) |>
+  mutate(big_pct = n / sum(n) * 100) |>
+  filter(big) |>
+  arrange(desc(big_pct))
+```
+
+Alternativa, usando `mean()` de una expresión lógica:
+
+```r
+market |>
+  group_by(Branch) |>
+  summarise(big_pct = mean(Total >= 300) * 100) |>
+  arrange(desc(big_pct))
+```
+
+La sucursal C tiene la mayor proporción de facturas grandes (44.5%), seguida por la sucursal B (43.4%) y la A (41.5%). Los conteos ordenarían las sucursales de otra manera (A tiene más facturas, 340, y C la menor cantidad, 328), y no dicen nada sobre cuántas facturas son grandes.
+
+:::
+
+## 13. Casas en venta en Túnez {#tunisia}
+
+**Base de datos:** `tun-houses/tunisian-houses.csv` — [⬇ Descargar el CSV](https://raw.githubusercontent.com/rocarvaj/rcd1-uai/main/data/tun-houses/tunisian-houses.csv) (haz clic derecho sobre el enlace y elige *Guardar enlace como…*; un clic normal abre el archivo en el navegador en lugar de guardarlo)
+
+::: {.callout-note title="Contexto"}
+Este conjunto de datos contiene casas en venta en Túnez. Los precios están en euros; la fuente los convirtió desde dinares tunecinos a una tasa de 1 TND = 0.31 EUR el 29 de octubre de 2022. Compradores y desarrolladores quieren saber cómo depende el precio del tamaño, la ubicación y las comodidades. Las casas están agrupadas en 15 gobernaciones (regiones administrativas), y algunas gobernaciones tienen pocos avisos.
+:::
+
+### Variables
+
+| Variable | Definición |
+|---|---|
+| `id` | Identificador del aviso. |
+| `price_eur` | Precio de la casa (EUR). |
+| `location` | Barrio. |
+| `city` | Ciudad. |
+| `governorate` | Región administrativa (15 valores). |
+| `area` | Superficie (metros cuadrados). |
+| `room` | Número de dormitorios. |
+| `bathroom` | Número de baños. |
+| `age` | Antigüedad del edificio en rangos, guardada como texto: 0 significa nueva, 01-05 significa de uno a cinco años, y así sucesivamente. |
+| `state` | Estado: 0 = a estrenar, 1 = normal, 2 = necesita renovación. |
+| `latt` | Latitud. |
+| `long` | Longitud. |
+| `distance_to_capital` | Distancia a la capital, Túnez (unidades no documentadas). |
+| `garage, garden, concierge, beach_view, mountain_view, pool, elevator, furnished, equipped_kitchen, central_heating, air_conditioning` | Indicadores de comodidades codificados 1 si la casa tiene la característica y 0 si no. |
+
+### Cargar los datos
+
+```r
+library(tidyverse)
+# Puedes descargar el CSV (enlace de arriba) y leerlo desde tu computador,
+# o leerlo directamente desde la URL con el comando de abajo.
+houses <- read_csv("https://raw.githubusercontent.com/rocarvaj/rcd1-uai/main/data/tun-houses/tunisian-houses.csv")
+```
+
+### a) Proporción de casas con piscina por gobernación
+
+¿Qué gobernación tiene la mayor proporción de casas con piscina? Usa gobernaciones con al menos 20 casas. Asegúrate de que la comparación sea justa comparando porcentajes, no conteos, para que las gobernaciones grandes no salgan favorecidas.
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+houses |>
+  count(governorate, pool) |>
+  group_by(governorate) |>
+  mutate(total = sum(n),
+         pool_pct = n / sum(n) * 100) |>
+  filter(pool == 1, total >= 20) |>
+  arrange(desc(pool_pct))
+```
+
+Alternativa, usando `mean()` de una expresión lógica:
+
+```r
+houses |>
+  group_by(governorate) |>
+  summarise(n = n(),
+            pool_pct = mean(pool == 1) * 100) |>
+  filter(n >= 20) |>
+  arrange(desc(pool_pct))
+```
+
+Djerba tiene la mayor proporción (63.9%), seguida por Nabeul (57.4%). Sousse (16.5%) y Ariana (15.4%) están mucho más abajo. Bizerte no tiene casas con piscina. Tunis tiene más casas que cualquier otra región, pero solo 13.7% tiene piscina.
+
+:::
+
+### b) Número de comodidades
+
+Crea una variable con la cantidad de comodidades que tiene cada casa, usando las 11 columnas indicadoras de comodidades. ¿Cuál es el número promedio de comodidades por gobernación (para gobernaciones con al menos 20 casas)?
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+houses |>
+  mutate(amenities = garage + garden + concierge + beach_view + mountain_view +
+           pool + elevator + furnished + equipped_kitchen +
+           central_heating + air_conditioning) |>
+  group_by(governorate) |>
+  summarise(n = n(),
+            avg_amenities = mean(amenities)) |>
+  filter(n >= 20) |>
+  arrange(desc(avg_amenities))
+```
+
+Nabeul tiene el promedio más alto (4.55 comodidades por casa), seguido por Ariana (4.33) y Sousse (3.94). Tunis está en 3.77. Ben Arous (2.78) y Djerba (2.67) están más abajo. Compara estos resultados con los de precio de la pregunta por gobernación.
+
+:::
+
+### c) Superficie y precio
+
+¿Una casa más grande cuesta más? Crea un gráfico de price_eur contra area para casas con precio de hasta 1,000,000 EUR y describe la relación.
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+houses |>
+  filter(between(price_eur, 0, 1000000)) |>
+  ggplot(aes(x = area, y = price_eur)) +
+  geom_point()
+```
+
+Las casas más grandes tienden a costar más, pero la relación es poco ajustada: muchas casas de la misma superficie tienen precios muy distintos. El conjunto incluye ubicación y gobernación, que podrían explicar parte de esa dispersión.
+
+:::
+
+### d) Precio por gobernación
+
+¿Qué gobernaciones tienen las medianas de precio más altas? Usa gobernaciones con al menos 20 casas y crea un gráfico de la mediana de price_eur.
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+houses |>
+  group_by(governorate) |>
+  summarise(n = n(),
+            median_price = median(price_eur)) |>
+  filter(n >= 20) |>
+  arrange(desc(median_price)) |>
+  ggplot(aes(x = governorate, y = median_price)) +
+  geom_col()
+```
+
+Tunis tiene la mediana más alta (170,500 EUR), seguida por Nabeul (137,485) y Djerba (128,046). Ben Arous tiene la más baja (83,700). Tunis también es el grupo más grande, así que su mediana es la más confiable.
+
+:::
+
+### e) Amoblado y calefacción
+
+¿Las casas amobladas tienen más probabilidad de tener calefacción central? Construye una tabla de furnished por central_heating y luego compara la proporción con calefacción central dentro de cada grupo de amoblado.
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+houses |>
+  count(furnished, central_heating)
+
+houses |>
+  group_by(furnished) |>
+  summarise(heating_share = mean(central_heating == 1))
+```
+
+Las casas sin amoblar tienen calefacción central el 70.1% de las veces (1,646 de 2,348). Las amobladas lo tienen el 75.2% de las veces (82 de 109). El grupo de casas amobladas es pequeño, así que la diferencia debe tomarse con cuidado.
+
+:::
+
+## 14. Ventas de juguetes entre tiendas {#toys}
+
+**Base de datos:** `ventas-juguetes/ventas-juguetes.csv` — [⬇ Descargar el CSV](https://raw.githubusercontent.com/rocarvaj/rcd1-uai/main/data/ventas-juguetes/ventas-juguetes.csv) (haz clic derecho sobre el enlace y elige *Guardar enlace como…*; un clic normal abre el archivo en el navegador en lugar de guardarlo)
+
+::: {.callout-note title="Contexto"}
+Una tienda minorista de juguetes vende 35 productos en cinco categorías a través de tiendas en varias ciudades. Las tiendas se clasifican según su ubicación: Downtown, Commercial, Residential o Airport. Cada fila es una venta. La cadena quiere saber qué productos generan más utilidades y si la ubicación de la tienda cambia lo que compran los clientes. Los nombres de ciudad tienen variantes de escritura, así que evita contar por ciudad.
+:::
+
+### Variables
+
+| Variable | Definición |
+|---|---|
+| `ID_venta` | Identificador de la venta. |
+| `Fecha` | Fecha de la venta (texto). |
+| `ID_tienda` | Identificador de la tienda. |
+| `ID_producto` | Identificador del producto. |
+| `Unidades` | Unidades vendidas en esa venta. |
+| `Nombre_prod` | Nombre del producto (35 valores). |
+| `Categoria_prod` | Categoría del producto (5 valores: Toys, Electronics, Games, Art & Crafts, Sports & Outdoors). |
+| `Costo_prod` | Costo para la cadena de una unidad (USD). |
+| `Precio_prod` | Precio de venta de una unidad (USD). |
+| `Nombre_tienda` | Nombre de la tienda. |
+| `Ciudad_tienda` | Ciudad de la tienda (tiene variantes de escritura). |
+| `Ubicacion_tienda` | Tipo de ubicación: Downtown, Commercial, Residential o Airport. |
+| `Apertura_tienda` | Fecha de apertura de la tienda (texto). |
+
+### Cargar los datos
+
+```r
+library(tidyverse)
+# Puedes descargar el CSV (enlace de arriba) y leerlo desde tu computador,
+# o leerlo directamente desde la URL con el comando de abajo.
+toys <- read_csv("https://raw.githubusercontent.com/rocarvaj/rcd1-uai/main/data/ventas-juguetes/ventas-juguetes.csv")
+```
+
+### a) Precio y unidades por producto
+
+¿Los productos caros se venden en menor cantidad? Resume cada producto con su promedio de unidades por venta y su precio promedio (group_by(Nombre_prod)), y luego crea un gráfico de unidades promedio contra precio promedio.
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+toys |>
+  group_by(Nombre_prod) |>
+  summarise(avg_units = mean(Unidades),
+            avg_price = mean(Precio_prod)) |>
+  ggplot(aes(x = avg_price, y = avg_units)) +
+  geom_point()
+```
+
+La relación es negativa: los productos con precios más altos tienden a venderse en menos unidades por venta. El patrón es moderado, no perfecto.
+
+:::
+
+### b) Unidades por ubicación
+
+¿Las ventas de algunas ubicaciones contienen más unidades? Calcula el promedio de Unidades para cada Ubicacion_tienda y crea un gráfico con esos valores.
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+toys |>
+  group_by(Ubicacion_tienda) |>
+  summarise(avg_units = mean(Unidades)) |>
+  ggplot(aes(x = Ubicacion_tienda, y = avg_units)) +
+  geom_col()
+```
+
+Airport tiene el promedio más alto (1.42 unidades por venta). Residential (1.30), Downtown (1.28) y Commercial (1.27) están muy cerca. Las diferencias son pequeñas.
+
+:::
+
+### c) Categoría por ubicación
+
+¿La mezcla de productos cambia según la ubicación de la tienda? Construye una tabla de Categoria_prod por Ubicacion_tienda y describe el patrón.
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+toys |>
+  count(Categoria_prod, Ubicacion_tienda)
+```
+
+Downtown tiene más ventas en todas las categorías, lo que sobre todo refleja cuántas ventas registra. Por ejemplo, Toys tiene 320 ventas en Downtown, 129 en Commercial, 68 en Residential y 35 en Airport. Comparar proporciones dentro de cada ubicación es más informativo.
+
+:::
+
+### d) Utilidad por venta
+
+Crea una variable con la utilidad de cada venta, según las unidades vendidas, el precio de venta y el costo. ¿Cuál es la utilidad promedio por venta para cada categoría?
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+toys |>
+  mutate(profit = Unidades * (Precio_prod - Costo_prod)) |>
+  group_by(Categoria_prod) |>
+  summarise(avg_profit = mean(profit)) |>
+  arrange(desc(avg_profit))
+```
+
+Electronics genera la mayor utilidad por venta (9.68), seguida por Toys (4.87) y Games (4.01). Art & Crafts genera la menor (3.35), aunque vende más unidades por venta.
+
+:::
+
+### e) Participación de Electronics por ubicación
+
+¿Qué ubicación vende la mayor proporción de Electronics? Compara el porcentaje de ventas de cada ubicación que son Electronics, no el número de ventas de Electronics. Asegúrate de que la comparación sea justa.
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+toys |>
+  mutate(electronics = Categoria_prod == "Electronics") |>
+  count(Ubicacion_tienda, electronics) |>
+  group_by(Ubicacion_tienda) |>
+  mutate(electronics_pct = n / sum(n) * 100) |>
+  filter(electronics) |>
+  arrange(desc(electronics_pct))
+```
+
+Alternativa, usando `mean()` de una expresión lógica:
+
+```r
+toys |>
+  group_by(Ubicacion_tienda) |>
+  summarise(electronics_pct = mean(Categoria_prod == "Electronics") * 100) |>
+  arrange(desc(electronics_pct))
+```
+
+Airport tiene la mayor participación de Electronics (18.8%), seguida por Commercial (15.0%). Downtown (11.8%) y Residential (12.1%) son las más bajas. Downtown tiene más ventas de Electronics en términos de conteo, pero su participación está entre las más bajas.
+
+:::
+
+## 15. Reseñas de vinos {#wines}
+
+**Base de datos:** `wine-reviews/base_vinos.csv` — [⬇ Descargar el CSV](https://raw.githubusercontent.com/rocarvaj/rcd1-uai/main/data/wine-reviews/base_vinos.csv) (haz clic derecho sobre el enlace y elige *Guardar enlace como…*; un clic normal abre el archivo en el navegador en lugar de guardarlo)
+
+::: {.callout-note title="Contexto"}
+Este conjunto de datos contiene reseñas de vinos hechas por críticos de una revista. Cada vino recibe puntos en una escala de 80 a 100 y está vinculado a su precio en dólares estadounidenses. Los vinos provienen de cuatro provincias de Estados Unidos. Consumidores y productores usan estas reseñas para comparar vinos, así que la pregunta es qué vinos reciben la mejor calificación y si el precio y la calidad están relacionados.
+:::
+
+### Variables
+
+| Variable | Definición |
+|---|---|
+| `puntos` | Puntos dados por el crítico, de 80 a 100. |
+| `precio` | Precio de la botella (USD). |
+| `provincia` | Provincia donde se produce el vino: California, New York, Oregon o Washington. |
+| `region_1` | Denominación de origen o región vinícola más pequeña (texto, puede faltar en la fuente). |
+| `region_2` | Subregión (texto). |
+| `critico` | Nombre del crítico que puntuó el vino. |
+| `variedad` | Variedad de uva (183 valores, por ejemplo Pinot Noir, Chardonnay). |
+
+### Cargar los datos
+
+```r
+library(tidyverse)
+# Puedes descargar el CSV (enlace de arriba) y leerlo desde tu computador,
+# o leerlo directamente desde la URL con el comando de abajo.
+wines <- read_csv("https://raw.githubusercontent.com/rocarvaj/rcd1-uai/main/data/wine-reviews/base_vinos.csv")
+```
+
+### a) Vinos premium
+
+Crea una variable que marque los vinos premium, es decir, los vinos que cuestan al menos 100 USD. ¿Cuál es la calificación promedio de los vinos premium y de los no premium, y qué proporción de vinos en cada provincia es premium?
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+wines |>
+  mutate(premium = precio >= 100) |>
+  group_by(premium) |>
+  summarise(n = n(),
+            mean_points = mean(puntos))
+
+wines |>
+  mutate(premium = precio >= 100) |>
+  group_by(provincia) |>
+  summarise(premium_share = mean(premium))
+```
+
+Los vinos premium (635) tienen un promedio de 92.3 puntos, frente a 89.5 de los otros 21,751 vinos. La proporción premium es más alta en California (3.9%), luego Oregon (2.1%) y Washington (1.1%). New York no tiene ninguno. Los vinos premium puntúan más alto en promedio, pero son una parte pequeña de la lista.
+
+:::
+
+### b) Variedades por provincia
+
+¿Qué variedad es la más común en cada provincia? Para las cinco variedades más reseñadas, construye una tabla de variedad por provincia.
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+wines |>
+  filter(variedad %in% c("Pinot Noir", "Chardonnay", "Cabernet Sauvignon", "Red Blend", "Syrah")) |>
+  count(variedad, provincia)
+```
+
+Pinot Noir domina en California (2,739) y Oregon (2,026). En Washington, Syrah (797) es la más común, apenas por delante de Cabernet Sauvignon (787). New York tiene muy pocos de estos vinos.
+
+:::
+
+### c) Puntos por provincia
+
+¿Qué provincia tiene la mediana de puntos más alta? Crea un gráfico de puntos para cada provincia y compara las medianas.
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+wines |>
+  ggplot(aes(x = provincia, y = puntos)) +
+  geom_boxplot()
+```
+
+California y Oregon tienen una mediana de 90, Washington 89 y New York 85. Los vinos de New York puntúan más bajo en general.
+
+:::
+
+### d) Precio y puntos
+
+¿Los vinos más caros reciben más puntos? Para vinos de hasta 200 USD, crea un gráfico de puntos contra precio y describe la relación.
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+wines |>
+  filter(between(precio, 0, 200)) |>
+  ggplot(aes(x = precio, y = puntos)) +
+  geom_point()
+```
+
+Hay una relación positiva moderada: los vinos más caros tienden a recibir más puntos, aunque muchos vinos baratos también puntúan bien. El precio explica parte de la calidad, no toda.
+
+:::
+
+### e) Proporción de vinos excelentes por provincia
+
+¿Qué provincia tiene la mayor proporción de vinos excelentes (al menos 95 puntos)? Asegúrate de que la comparación sea justa comparando porcentajes, no conteos, para que las provincias con más vinos no salgan favorecidas.
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+wines |>
+  mutate(excellent = puntos >= 95) |>
+  count(provincia, excellent) |>
+  group_by(provincia) |>
+  mutate(excellent_pct = n / sum(n) * 100) |>
+  filter(excellent) |>
+  arrange(desc(excellent_pct))
+```
+
+Alternativa, usando `mean()` de una expresión lógica:
+
+```r
+wines |>
+  group_by(provincia) |>
+  summarise(excellent_pct = mean(puntos >= 95) * 100) |>
+  arrange(desc(excellent_pct))
+```
+
+California tiene la mayor proporción de vinos excelentes (2.4%), seguida por Oregon (2.3%) y Washington (2.0%). New York no tiene ninguno.
+
+:::
+
+## 16. Informe Mundial de la Felicidad (2005–2022) {#happiness}
+
+**Base de datos:** `world-happiness/world-happiness-report-2005-2022.csv` — [⬇ Descargar el CSV](https://raw.githubusercontent.com/rocarvaj/rcd1-uai/main/data/world-happiness/world-happiness-report-2005-2022.csv) (haz clic derecho sobre el enlace y elige *Guardar enlace como…*; un clic normal abre el archivo en el navegador en lugar de guardarlo)
+
+::: {.callout-note title="Contexto"}
+El Informe Mundial de la Felicidad mide cómo las personas evalúan su propia vida, usando respuestas de encuestas de muchos países. Cada fila es un país en un año. Los investigadores relacionan las evaluaciones de vida con el ingreso, el apoyo social, la salud y la libertad. El año 2005 cubre solo 27 países, así que los primeros años son menos confiables. Algunas filas no tienen región, así que trátalas con cuidado.
+:::
+
+### Variables
+
+| Variable | Definición |
+|---|---|
+| `country_name` | Nombre del país (165 países). |
+| `regional_indicator` | Región mundial del país (10 valores; faltan 112 filas). |
+| `year` | Año de la encuesta (2005 a 2022). |
+| `life_ladder` | Evaluación de vida en escala de 0 a 10, donde más alto significa mejor (la principal medida de felicidad). |
+| `log_gdp_per_capita` | Logaritmo del PIB por persona, ajustado por paridad de poder adquisitivo. |
+| `social_support` | Proporción de personas que dicen tener a alguien con quien contar en problemas, en escala de 0 a 1. |
+| `healthy_life_expectancy_at_birth` | Años esperados de vida saludable al nacer. |
+| `freedom_to_make_life_choices` | Proporción de personas satisfechas con su libertad para tomar decisiones de vida (0 a 1). |
+| `generosity` | Medida de donaciones a organizaciones benéficas, ajustada por ingreso. |
+| `perceptions_of_corruption` | Proporción de personas que creen que la corrupción está extendida (0 a 1). |
+| `positive_affect` | Índice de emociones positivas experimentadas el día anterior (0 a 1). |
+| `negative_affect` | Índice de emociones negativas experimentadas el día anterior (0 a 1). |
+| `confidence_in_national_government` | Proporción de personas que confían en el gobierno nacional (0 a 1; muchos valores faltan). |
+
+### Cargar los datos
+
+```r
+library(tidyverse)
+# Puedes descargar el CSV (enlace de arriba) y leerlo desde tu computador,
+# o leerlo directamente desde la URL con el comando de abajo.
+happiness <- read_csv("https://raw.githubusercontent.com/rocarvaj/rcd1-uai/main/data/world-happiness/world-happiness-report-2005-2022.csv")
+```
+
+### a) Felicidad por región
+
+¿Qué región tiene la mediana de evaluación de vida más alta? Crea un gráfico de la mediana de life_ladder para cada regional_indicator (conserva solo las 10 regiones con nombre).
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+happiness |>
+  filter(regional_indicator %in% c("Central and Eastern Europe", "Commonwealth of Independent States", "East Asia", "Latin America and Caribbean", "Middle East and North Africa", "North America and ANZ", "South Asia", "Southeast Asia", "Sub-Saharan Africa", "Western Europe")) |>
+  group_by(regional_indicator) |>
+  summarise(median_ladder = median(life_ladder)) |>
+  arrange(desc(median_ladder)) |>
+  ggplot(aes(x = regional_indicator, y = median_ladder)) +
+  geom_col()
+```
+
+North America and ANZ tiene la mediana más alta (7.25), seguida por Western Europe (6.97). Sub-Saharan Africa (4.32) y South Asia (4.52) tienen las más bajas.
+
+:::
+
+### b) Proporción de países-año por encima de 6
+
+¿Qué región tiene la mayor proporción de países-año con life_ladder por encima de 6? Asegúrate de que la comparación sea justa comparando porcentajes, no el número de filas.
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+happiness |>
+  mutate(above6 = life_ladder > 6) |>
+  count(regional_indicator, above6) |>
+  group_by(regional_indicator) |>
+  mutate(above6_pct = n / sum(n) * 100) |>
+  filter(above6) |>
+  arrange(desc(above6_pct))
+```
+
+Alternativa, usando `mean()` de una expresión lógica:
+
+```r
+happiness |>
+  group_by(regional_indicator) |>
+  summarise(above6_pct = mean(life_ladder > 6) * 100) |>
+  arrange(desc(above6_pct))
+```
+
+North America and ANZ tiene 100% de sus países-año por encima de 6, seguida por Western Europe (88.4%). Latin America and the Caribbean está en 52.6%. Sub-Saharan Africa es la más baja que aparece (0.7%). South Asia no tiene países-año por encima de 6, así que no aparece en la tabla.
+
+:::
+
+### c) Por encima del promedio anual
+
+Crea una variable con cuánto se aleja la evaluación de vida de cada país-año del promedio de su año. Luego calcula el promedio de esa variable para cada región. ¿Qué regiones están consistentemente por encima del promedio anual?
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+happiness |>
+  group_by(year) |>
+  mutate(vs_year = life_ladder - mean(life_ladder)) |>
+  group_by(regional_indicator) |>
+  summarise(avg_vs_year = mean(vs_year)) |>
+  arrange(desc(avg_vs_year))
+```
+
+North America (+1.73) y Western Europe (+1.35) están muy por encima del promedio anual, y Latin America (+0.53) y East Asia (+0.19) también están por encima. Sub-Saharan Africa (−1.15) y South Asia (−1.00) están consistentemente por debajo. El promedio anual se calcula sobre los países del archivo, no sobre el mundo.
+
+:::
+
+### d) Países-año con 7 o más por región
+
+Construye una tabla de regional_indicator por si life_ladder es al menos 7. ¿Qué región tiene más países-año con 7 o más, y por qué ese conteo podría engañarte?
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+happiness |>
+  mutate(high = life_ladder >= 7) |>
+  count(regional_indicator, high)
+```
+
+Western Europe tiene más países-año con 7 o más (145), seguida por North America (56). Western Europe también tiene más filas en total (303) que North America (66), así que el conteo mezcla tamaño con nivel. La proporción da la comparación justa, como muestra la pregunta sobre proporciones.
+
+:::
+
+### e) Apoyo social y felicidad
+
+¿El apoyo social se relaciona con la evaluación de vida? Crea un gráfico de life_ladder contra social_support y describe la relación.
+
+::: {.callout-note collapse="true" title="Mostrar respuesta y código"}
+```r
+happiness |>
+  ggplot(aes(x = social_support, y = life_ladder)) +
+  geom_point()
+```
+
+La relación es fuerte y positiva. Los países donde la gente reporta más apoyo social tienden a tener evaluaciones de vida más altas. Los puntos forman una franja ascendente clara.
+
+:::

@@ -1,0 +1,13 @@
+---
+title: "Analytical Reasoning With Data II · Razonamiento cuantitativo con datos II"
+format:
+  html:
+    theme: cosmo
+---
+
+Guía de ejercicios de R y tidyverse para el curso.
+
+Exercise guide in R and tidyverse for the course.
+
+- [English version](Guia-Ejercicios-ARD-II.html)
+- [Versión en español](Guia-Ejercicios-ARD-II-es.html)

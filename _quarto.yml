@@ -1,0 +1,16 @@
+project:
+  type: website
+  output-dir: docs
+  render:
+    - index.qmd
+    - Guia-Ejercicios-ARD-II.qmd
+    - Guia-Ejercicios-ARD-II-es.qmd
+
+website:
+  title: "Razonamiento analítico con datos II"
+  navbar:
+    left:
+      - text: "English"
+        href: Guia-Ejercicios-ARD-II.qmd
+      - text: "Español"
+        href: Guia-Ejercicios-ARD-II-es.qmd
